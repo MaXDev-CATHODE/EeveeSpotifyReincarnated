@@ -73,11 +73,19 @@ private let propertyReplacements = [
     // capping
     EeveePropertyReplacement(name: "enable_common_capping", modification: .remove),
     EeveePropertyReplacement(name: "enable_pns_common_capping", modification: .remove),
+    // Removing a pick-and-shuffle assignment is not enough: the core-player flag
+    // enable_pick_and_shuffle_common_capping is an enum (Enabled/Disabled/ReportingOnly)
+    // and the bool flags fall back to their defaults when absent. Pin explicit "off" values.
     EeveePropertyReplacement(name: "enable_pick_and_shuffle_common_capping", modification: .remove),
+    EeveePropertyReplacement(name: "enable_pick_and_shuffle_common_capping", scope: "core-player", modification: .forceEnum("Disabled")),
     EeveePropertyReplacement(name: "enable_pick_and_shuffle_dynamic_cap", modification: .remove),
+    EeveePropertyReplacement(name: "enable_pick_and_shuffle_dynamic_cap", scope: "core-player", modification: .forceBool(false)),
+    EeveePropertyReplacement(name: "enable_pick_and_shuffle_remote_cap_parameters", modification: .remove),
+    EeveePropertyReplacement(name: "enable_pick_and_shuffle_remote_cap_parameters", scope: "core-player", modification: .forceBool(false)),
     EeveePropertyReplacement(name: "pick_and_shuffle_timecap", modification: .remove),
     EeveePropertyReplacement(name: "pick_and_shuffle_dynamic_cap_pre_banked", modification: .remove),
-    EeveePropertyReplacement(name: "enable_pick_and_shuffle_remote_cap_parameters", modification: .remove),
+    EeveePropertyReplacement(name: "pick_and_shuffle_restricted", modification: .remove),
+    EeveePropertyReplacement(name: "emit_pick_and_shuffle_capped_errors_locally", modification: .remove),
     EeveePropertyReplacement(scope: "ios-feature-queue", modification: .remove),
     EeveePropertyReplacement(name: "enable_queue_expiration", scope: "core-player", modification: .forceBool(false)),
     
@@ -350,19 +358,50 @@ private func modifyAssignedValues(_ values: inout [AssignedValue]) {
             writeDebugLog("[ORACLE][COHORT_FLAG_KILLED] \(scope).\(name)")
         }
     }
+    writeDebugLog("[RemoteConfig][capfix2] capping after apply: \(cappingAssignmentsSummary(values))")
+}
+
+private func describeAssignedValue(_ value: AssignedValue) -> String {
+    switch value.structuredValue {
+    case .some(.boolValue(let b)):
+        return "bool(\(b.value))"
+    case .some(.intValue(let i)):
+        return "int(\(i.value))"
+    case .some(.enumValue(let e)):
+        return "enum(\(e.value))"
+    case .none:
+        return "none"
+    }
+}
+
+private func cappingAssignmentsSummary(_ values: [AssignedValue]) -> String {
+    let matching = values.filter {
+        let name = $0.propertyID.name.lowercased()
+        return name.contains("pick_and_shuffle") || name.contains("capping")
+    }
+    guard !matching.isEmpty else { return "none" }
+    return matching.map {
+        "\($0.propertyID.scope).\($0.propertyID.name)=\(describeAssignedValue($0))"
+    }.joined(separator: " ")
 }
 
 // The subset of propertyReplacements vetted for 9.2's remote-config v3 path.
 private let v3PropertyReplacements = [
-    // capping — removing the assignment is what disables the cap; the same removals already run on the
-    // bootstrap path. enable_common_capping is also read from ios-feature-lyrics by the lyrics repository.
+    // capping — the same removals already run on the bootstrap path, plus explicit "off"
+    // values for the pick-and-shuffle flags the core-player reads (absence falls back to defaults).
+    // enable_common_capping is also read from ios-feature-lyrics by the lyrics repository.
     EeveePropertyReplacement(name: "enable_common_capping", modification: .remove),
     EeveePropertyReplacement(name: "enable_pns_common_capping", modification: .remove),
     EeveePropertyReplacement(name: "enable_pick_and_shuffle_common_capping", modification: .remove),
+    EeveePropertyReplacement(name: "enable_pick_and_shuffle_common_capping", scope: "core-player", modification: .forceEnum("Disabled")),
     EeveePropertyReplacement(name: "enable_pick_and_shuffle_dynamic_cap", modification: .remove),
+    EeveePropertyReplacement(name: "enable_pick_and_shuffle_dynamic_cap", scope: "core-player", modification: .forceBool(false)),
+    EeveePropertyReplacement(name: "enable_pick_and_shuffle_remote_cap_parameters", modification: .remove),
+    EeveePropertyReplacement(name: "enable_pick_and_shuffle_remote_cap_parameters", scope: "core-player", modification: .forceBool(false)),
     EeveePropertyReplacement(name: "pick_and_shuffle_timecap", modification: .remove),
     EeveePropertyReplacement(name: "pick_and_shuffle_dynamic_cap_pre_banked", modification: .remove),
-    EeveePropertyReplacement(name: "enable_pick_and_shuffle_remote_cap_parameters", modification: .remove),
+    EeveePropertyReplacement(name: "pick_and_shuffle_restricted", modification: .remove),
+    EeveePropertyReplacement(name: "emit_pick_and_shuffle_capped_errors_locally", modification: .remove),
 
     // Free on-demand / MFT Plus queue gating and the playback timeout (the deadends UI pair is assigned true
     // in the 9.1.76 snapshot; the timeout action is assigned "Pause" there and is set to "Nothing").
@@ -449,18 +488,20 @@ let replacements = EeveeCrossfade.replacements + v3PropertyReplacements + [lyric
             let value = response.configuration.assignedValues.first {
                 $0.propertyID.scope == scope && $0.propertyID.name == name
             }
-            return "\(scope).\(name)=\(value.map { "\($0.boolValue.value)" } ?? "absent")"
+            return "\(scope).\(name)=\(value.map(describeAssignedValue) ?? "absent")"
         }.joined(separator: " ")
     }
 
     let before = response.configuration.assignedValues
     let beforeSummary = summary()
+    let beforeCapping = cappingAssignmentsSummary(before)
     applyPropertyReplacements(replacements, to: &response.configuration.assignedValues)
+    let afterCapping = cappingAssignmentsSummary(response.configuration.assignedValues)
     guard response.configuration.assignedValues != before else {
-        writeDebugLog("[RemoteConfig] Nothing to change: \(beforeSummary)")
+        writeDebugLog("[RemoteConfig][capfix2] Nothing to change: \(beforeSummary) capping[\(beforeCapping)]")
         return nil
     }
-    writeDebugLog("[RemoteConfig] Rewrote \(before.count) values; before[\(beforeSummary)] after[\(summary())]")
+    writeDebugLog("[RemoteConfig][capfix2] Rewrote \(before.count) values; before[\(beforeSummary)] after[\(summary())] capping before[\(beforeCapping)] after[\(afterCapping)]")
     return try? response.serializedData()
 }
 
@@ -473,13 +514,26 @@ private func applyPropertyReplacements(_ replacements: [EeveePropertyReplacement
             return nameMatches && scopeMatches
         })
 
-        if matchingIndices.isEmpty, case .forceBool(let newValue) = replacement.modification,
+        if matchingIndices.isEmpty,
            let name = replacement.name, let scope = replacement.scope {
-            values.append(AssignedValue.with {
-                $0.propertyID = AssignedIdentifier.with { $0.scope = scope; $0.name = name }
-                $0.boolValue = BoolValue.with { $0.value = newValue }
-            })
-            continue
+            switch replacement.modification {
+            case .forceBool(let newValue):
+                values.append(AssignedValue.with {
+                    $0.propertyID = AssignedIdentifier.with { $0.scope = scope; $0.name = name }
+                    $0.boolValue = BoolValue.with { $0.value = newValue }
+                })
+                continue
+
+            case .forceEnum(let newValue):
+                values.append(AssignedValue.with {
+                    $0.propertyID = AssignedIdentifier.with { $0.scope = scope; $0.name = name }
+                    $0.enumValue = EnumValue.with { $0.value = newValue }
+                })
+                continue
+
+            default:
+                break
+            }
         }
 
         for index in matchingIndices.sorted(by: >) {
@@ -495,6 +549,9 @@ private func applyPropertyReplacements(_ replacements: [EeveePropertyReplacement
 
             case .forceBool(let newValue):
                 values[index].boolValue = BoolValue.with { $0.value = newValue }
+
+            case .forceEnum(let newValue):
+                values[index].enumValue = EnumValue.with { $0.value = newValue }
             }
         }
     }

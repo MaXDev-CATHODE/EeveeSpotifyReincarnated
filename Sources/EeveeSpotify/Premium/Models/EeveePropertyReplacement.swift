@@ -4,6 +4,8 @@ enum EeveePropertyModification {
     case setEnum(String)
     // Flip if present, append if missing (needs name + scope).
     case forceBool(Bool)
+    // Rewrite if present, append if missing (needs name + scope).
+    case forceEnum(String)
 }
 
 struct EeveePropertyReplacement {

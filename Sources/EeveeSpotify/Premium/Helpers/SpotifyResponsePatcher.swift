@@ -97,6 +97,13 @@ enum SpotifyResponsePatcher {
         let shouldPatchPremium = PremiumBootstrapGroup.isActive
         let isDAC = url.path.lowercased().contains("/dac/view/v1/")
 
+        if shouldPatchPremium {
+            let lowerURL = url.absoluteString.lowercased()
+            if lowerURL.contains("capping") || lowerURL.contains("pns-capper") {
+                writeDebugLog("[Capping][capfix2] response seen: \(url.absoluteString)")
+            }
+        }
+
         return shouldPassThroughLyrics(url)
             || shouldReplaceLyrics(url)
             || (shouldPatchPremium && (
