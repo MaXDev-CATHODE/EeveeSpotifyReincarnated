@@ -76,6 +76,8 @@ private let propertyReplacements = [
     EeveePropertyReplacement(name: "enable_pick_and_shuffle_common_capping", modification: .remove),
     EeveePropertyReplacement(name: "enable_pick_and_shuffle_dynamic_cap", modification: .remove),
     EeveePropertyReplacement(name: "pick_and_shuffle_timecap", modification: .remove),
+    EeveePropertyReplacement(name: "pick_and_shuffle_dynamic_cap_pre_banked", modification: .remove),
+    EeveePropertyReplacement(name: "enable_pick_and_shuffle_remote_cap_parameters", modification: .remove),
     EeveePropertyReplacement(scope: "ios-feature-queue", modification: .remove),
     EeveePropertyReplacement(name: "enable_queue_expiration", scope: "core-player", modification: .forceBool(false)),
     
@@ -359,6 +361,8 @@ private let v3PropertyReplacements = [
     EeveePropertyReplacement(name: "enable_pick_and_shuffle_common_capping", modification: .remove),
     EeveePropertyReplacement(name: "enable_pick_and_shuffle_dynamic_cap", modification: .remove),
     EeveePropertyReplacement(name: "pick_and_shuffle_timecap", modification: .remove),
+    EeveePropertyReplacement(name: "pick_and_shuffle_dynamic_cap_pre_banked", modification: .remove),
+    EeveePropertyReplacement(name: "enable_pick_and_shuffle_remote_cap_parameters", modification: .remove),
 
     // Free on-demand / MFT Plus queue gating and the playback timeout (the deadends UI pair is assigned true
     // in the 9.1.76 snapshot; the timeout action is assigned "Pause" there and is set to "Nothing").
