@@ -68,6 +68,9 @@ jobs:
               -o /usr/local/bin/ldid
           sudo chmod +x /usr/local/bin/ldid
           (ldid 2>&1 || true) | head -2
+          python3 -m pip install --upgrade --break-system-packages \
+              git+https://github.com/asdfzxcvbn/pyzule-rw.git
+          python3 -c "import cyan, os; print(os.path.join(list(cyan.__path__)[0], 'extras', 'Orion.framework'))"
 
       - name: Build EeveeSwiftProtobuf.framework from source
         run: |
